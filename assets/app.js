@@ -272,6 +272,20 @@ async function submitLead(e) {
   }
 }
 
+// 页面访问统计（蹭热点效果度量用）：写入云数据库 page_views，失败静默不影响页面
+function trackPageView() {
+  try {
+    if (navigator.webdriver) return;
+    if (/bot|crawl|spider|slurp|bingpreview|lighthouse/i.test(navigator.userAgent)) return;
+    const cloud = getCloud();
+    cloud.database.from('page_views').insert({
+      path: location.pathname,
+      referrer: document.referrer || '',
+      lang: navigator.language || ''
+    }).catch(() => {});
+  } catch (e) { /* stats never break the page */ }
+}
+
 function initFloating() {
   if (document.getElementById('wa-fab')) return;
   // WhatsApp 悬浮按钮（海外买家习惯：随时点击发起聊天）
@@ -314,4 +328,5 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   applyI18n();
   initFloating();
+  trackPageView();
 });
