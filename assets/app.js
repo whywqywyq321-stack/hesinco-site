@@ -248,7 +248,6 @@ async function submitLead(e) {
   alertBox.className = 'alert'; alertBox.textContent = '';
   btn.disabled = true; btn.textContent = t('form.submitting');
   try {
-    const cloud = getCloud();
     const payload = {
       customer_type: form.customer_type.value,
       name: form.elements['name'].value.trim(),
@@ -259,7 +258,7 @@ async function submitLead(e) {
       vehicle_interest: form.vehicle_interest.value,
       message: form.message.value.trim()
     };
-    const { error } = await cloud.database.from('leads').insert(payload);
+    const { error } = await submitLeadViaRelay(payload);
     if (error) throw error;
     alertBox.className = 'alert ok';
     alertBox.textContent = t('form.ok');
@@ -272,18 +271,64 @@ async function submitLead(e) {
   }
 }
 
-// 页面访问统计（蹭热点效果度量用）：写入云数据库 page_views，失败静默不影响页面
+// 页面访问统计 + 询盘中转：hesinco.com 与云服务跨域被拒，
+// 通过隐藏 iframe 加载与云服务同域的 cloud-relay.html 完成写入。失败静默，不影响页面。
+const CLOUD_RELAY = (window.HESIN_CLOUD && window.HESIN_CLOUD.relayUrl)
+  ? window.HESIN_CLOUD.relayUrl + '?s=' + (window.HESIN_CLOUD.relayShareCode || '')
+  : null;
+
+function ensureRelayFrame() {
+  let f = document.getElementById('cloud-relay');
+  if (!f && CLOUD_RELAY) {
+    f = document.createElement('iframe');
+    f.id = 'cloud-relay';
+    f.style.cssText = 'position:absolute;width:1px;height:1px;border:0;visibility:hidden';
+    f.setAttribute('aria-hidden', 'true');
+    f.addEventListener('load', () => { f.dataset.loaded = '1'; });
+    f.src = CLOUD_RELAY;
+    document.body.appendChild(f);
+  }
+  return f;
+}
+
 function trackPageView() {
   try {
     if (navigator.webdriver) return;
     if (/bot|crawl|spider|slurp|bingpreview|lighthouse/i.test(navigator.userAgent)) return;
-    const cloud = getCloud();
-    cloud.database.from('page_views').insert({
-      path: location.pathname,
-      referrer: document.referrer || '',
-      lang: navigator.language || ''
-    }).catch(() => {});
+    if (!CLOUD_RELAY) return;
+    const u = new URL(CLOUD_RELAY);
+    u.searchParams.set('pv', '1');
+    u.searchParams.set('path', location.pathname);
+    u.searchParams.set('ref', document.referrer || '');
+    u.searchParams.set('lang', navigator.language || '');
+    const f = ensureRelayFrame();
+    if (f) f.src = u.toString();
   } catch (e) { /* stats never break the page */ }
+}
+
+// 询盘表单走中转：postMessage 给 relay iframe，等结果回执（15 秒超时按失败处理）
+function submitLeadViaRelay(payload) {
+  return new Promise((resolve) => {
+    const f = ensureRelayFrame();
+    if (!f) return resolve({ error: { message: 'relay unavailable' } });
+    const onMsg = (ev) => {
+      if (ev.source !== f.contentWindow) return;
+      const d = ev.data || {};
+      if (d.type !== 'hesin-lead-result') return;
+      window.removeEventListener('message', onMsg);
+      clearTimeout(timer);
+      resolve(d.ok ? {} : { error: { message: 'relay insert failed' } });
+    };
+    window.addEventListener('message', onMsg);
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', onMsg);
+      resolve({ error: { message: 'relay timeout' } });
+    }, 15000);
+    // iframe 加载完成后才能收到消息；稍等再发
+    const send = () => { try { f.contentWindow.postMessage({ type: 'hesin-lead', data: payload }, '*'); } catch (e) {} };
+    if (f.dataset.loaded === '1') send();
+    else f.addEventListener('load', () => { f.dataset.loaded = '1'; send(); }, { once: true });
+  });
 }
 
 function initFloating() {

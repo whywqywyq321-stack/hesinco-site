@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="robots" content="noindex">
+  <title>Cloud Relay</title>
+</head>
+<body>
+<!-- Hosted on the same origin as the cloud endpoint, so database writes are same-origin.
+     hesinco.com pages talk to this page via iframe query params (page views)
+     and postMessage (lead form submissions). -->
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<script src="assets/config.js"></script>
+<script>
+(function () {
+  var ALLOWED_PARENTS = ["https://hesinco.com", "https://www.hesinco.com", "https://hesinco.app.workbuddy.host"];
+  function cloud() {
+    var c = window.HESIN_CLOUD;
+    return WorkBuddyCloud.createWorkBuddyCloud({
+      endpoint: c.endpoint,
+      publishableKey: c.publishableKey
+    });
+  }
+
+  // Page view: relayed via iframe query params on load.
+  var q = new URLSearchParams(location.search);
+  if (q.get("pv") === "1") {
+    try {
+      cloud().database.from("page_views").insert({
+        path: q.get("path") || "/",
+        referrer: q.get("ref") || "",
+        lang: q.get("lang") || ""
+      }).catch(function () {});
+    } catch (e) { /* never surface stats errors */ }
+  }
+
+  // Lead form: relayed via postMessage from the parent page.
+  window.addEventListener("message", function (ev) {
+    if (ALLOWED_PARENTS.indexOf(ev.origin) === -1) return;
+    var d = ev.data || {};
+    if (d.type !== "hesin-lead" || !d.data) return;
+    var respond = function (ok) {
+      try { ev.source.postMessage({ type: "hesin-lead-result", ok: !!ok }, ev.origin); } catch (e) {}
+    };
+    try {
+      cloud().database.from("leads").insert(d.data)
+        .then(function (r) { respond(!(r && r.error)); })
+        .catch(function () { respond(false); });
+    } catch (e) { respond(false); }
+  });
+})();
+</script>
+</body>
+</html>
