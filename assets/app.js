@@ -273,9 +273,7 @@ async function submitLead(e) {
 
 // 页面访问统计 + 询盘中转：hesinco.com 与云服务跨域被拒，
 // 通过隐藏 iframe 加载与云服务同域的 cloud-relay.html 完成写入。失败静默，不影响页面。
-const CLOUD_RELAY = (window.HESIN_CLOUD && window.HESIN_CLOUD.relayUrl)
-  ? window.HESIN_CLOUD.relayUrl + '?s=' + (window.HESIN_CLOUD.relayShareCode || '')
-  : null;
+const CLOUD_RELAY = (window.HESIN_CLOUD && window.HESIN_CLOUD.relayUrl) || null;
 
 function ensureRelayFrame() {
   let f = document.getElementById('cloud-relay');

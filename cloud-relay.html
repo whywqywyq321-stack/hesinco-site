@@ -10,7 +10,14 @@
      hesinco.com pages talk to this page via iframe query params (page views)
      and postMessage (lead form submissions). -->
 <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-<script src="assets/config.js"></script>
+<script>
+// Public front-end config, inlined because the mirror gateway requires a sharecode on every path
+// (relative assets/config.js would 403 from inside this page).
+window.HESIN_CLOUD = {
+  endpoint: "https://hesinco.app.workbuddy.host",
+  publishableKey: "wbpk_wuiOkydvF2g64ZIIFY91AG_ZXhiShy236ziLrI225LIvm8bqHNHgoJP"
+};
+</script>
 <script>
 (function () {
   var ALLOWED_PARENTS = ["https://hesinco.com", "https://www.hesinco.com", "https://hesinco.app.workbuddy.host"];
