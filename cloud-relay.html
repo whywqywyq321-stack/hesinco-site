@@ -31,14 +31,25 @@ window.HESIN_CLOUD = {
 
   // Page view: relayed via iframe query params on load.
   var q = new URLSearchParams(location.search);
+  window.__pvDebug = { search: location.search, pv: q.get("pv"), state: "checked" };
   if (q.get("pv") === "1") {
+    window.__pvDebug.state = "calling";
     try {
       cloud().database.from("page_views").insert({
         path: q.get("path") || "/",
         referrer: q.get("ref") || "",
         lang: q.get("lang") || ""
-      }).catch(function () {});
-    } catch (e) { /* never surface stats errors */ }
+      }).then(function (r) {
+        window.__pvDebug.state = "done";
+        window.__pvDebug.result = JSON.stringify(r).slice(0, 200);
+      }).catch(function (e) {
+        window.__pvDebug.state = "rejected";
+        window.__pvDebug.error = String(e && e.message || e).slice(0, 300);
+      });
+    } catch (e) {
+      window.__pvDebug.state = "threw";
+      window.__pvDebug.error = String(e && e.message || e).slice(0, 300);
+    }
   }
 
   // Lead form: relayed via postMessage from the parent page.
